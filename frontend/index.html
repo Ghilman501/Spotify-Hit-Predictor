@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Spotify Hit Predictor & Analytics</title>
+    <!-- Include Chart.js via CDN for graphing capabilities -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #0b1220;
+        --card: rgba(255, 255, 255, 0.06);
+        --card2: rgba(255, 255, 255, 0.1);
+        --text: #e7eefc;
+        --muted: rgba(231, 238, 252, 0.7);
+        --accent: #7c5cff;
+        --accent2: #00d3a7;
+        --danger: #ff4d6d;
+        --ok: #20e3b2;
+        --border: rgba(255, 255, 255, 0.12);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+        background: radial-gradient(1200px 800px at 20% -10%, rgba(124, 92, 255, 0.35), transparent 60%),
+                    radial-gradient(900px 600px at 110% 10%, rgba(0, 211, 167, 0.22), transparent 55%),
+                    var(--bg);
+        color: var(--text);
+      }
+      .wrap {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 28px 16px 60px;
+      }
+      header {
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 18px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0;
+        letter-spacing: 0.2px;
+      }
+      .pill {
+        font-size: 12px;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        padding: 8px 10px;
+        border-radius: 999px;
+        background: rgba(255,255,255,0.03);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.1fr 0.9fr;
+        gap: 20px;
+      }
+      @media (max-width: 900px) {
+        .grid { grid-template-columns: 1fr; }
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+        backdrop-filter: blur(8px);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .card h2 {
+        margin: 0 0 10px;
+        font-size: 15px;
+        color: rgba(231, 238, 252, 0.92);
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 8px;
+      }
+      .form {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 12px;
+      }
+      @media (max-width: 520px) {
+        .form { grid-template-columns: 1fr; }
+      }
+      label {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      input, select {
+        width: 100%;
+        padding: 10px 10px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: rgba(0,0,0,0.15);
+        color: var(--text);
+        outline: none;
+      }
+      input:focus, select:focus { border-color: rgba(124,92,255,0.6); }
+
+      .actions {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 4px;
+      }
+      button {
+        border: 0;
+        border-radius: 12px;
+        padding: 12px 16px;
+        font-weight: 650;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .primary {
+        background: linear-gradient(135deg, rgba(124, 92, 255, 0.95), rgba(0, 211, 167, 0.7));
+        color: #08111f;
+      }
+      .primary:hover { opacity: 0.9; transform: translateY(-1px); }
+      .secondary {
+        background: rgba(255,255,255,0.08);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+      .secondary:hover { background: rgba(255,255,255,0.15); }
+      button:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+      .dashboard-layout {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .result-metrics {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .big {
+        border-radius: 16px;
+        padding: 16px;
+        background: var(--card2);
+        border: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+      }
+      .score {
+        font-size: 32px;
+        font-weight: 800;
+        letter-spacing: -0.6px;
+        margin-top: 4px;
+      }
+      .badge {
+        font-size: 13px;
+        font-weight: 700;
+        padding: 8px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        background: rgba(255,255,255,0.03);
+        letter-spacing: 0.5px;
+      }
+      .badge.hit { color: #08111f; background: var(--ok); border-color: var(--ok); }
+      .badge.no { color: var(--text); background: var(--danger); border-color: var(--danger); }
+
+      /* FIXED: Removed flexbox properties and forced explicit heights */
+      .chart-container {
+        position: relative;
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 12px;
+        padding: 12px;
+        border: 1px solid rgba(255,255,255,0.04);
+        height: 280px; 
+        width: 100%;
+      }
+      
+      .kv {
+        display: grid;
+        gap: 8px;
+      }
+      .kv .row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        color: var(--muted);
+        font-size: 12px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(255,255,255,0.08);
+        background: rgba(0,0,0,0.12);
+      }
+      .kv .row b { color: rgba(231,238,252,0.95); }
+
+      .note {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.35;
+      }
+      .error {
+        color: rgba(255, 77, 109, 0.95);
+        font-size: 12px;
+        background: rgba(255, 77, 109, 0.1);
+        padding: 10px;
+        border-radius: 12px;
+        border: 1px solid rgba(255, 77, 109, 0.2);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>Spotify Hit Song Predictor</h1>
+        <div class="pill">Frontend → calls <code>/predict</code> on your backend</div>
+      </header>
+
+      <div class="grid">
+        <section class="card">
+          <h2>Song & Artist Attributes</h2>
+          <div class="form" id="form">
+            <div style="grid-column: span 2;">
+              <label for="avg_artist_popularity">Average Artist Popularity (0-100)</label>
+              <input id="avg_artist_popularity" type="number" step="any" value="50.0" />
+            </div>
+            <div>
+              <label for="total_artist_followers">Total Followers</label>
+              <input id="total_artist_followers" type="number" step="any" value="100000" />
+            </div>
+            <div>
+              <label for="copies">Expected Copies/Streams</label>
+              <input id="copies" type="number" step="any" value="500" />
+            </div>
+
+            <div>
+              <label for="danceability">danceability</label>
+              <input id="danceability" type="number" step="any" value="0.70" />
+            </div>
+            <div>
+              <label for="energy">energy</label>
+              <input id="energy" type="number" step="any" value="0.60" />
+            </div>
+            <div>
+              <label for="key">key</label>
+              <input id="key" type="number" step="any" value="5" />
+            </div>
+            <div>
+              <label for="loudness">loudness</label>
+              <input id="loudness" type="number" step="any" value="-5.0" />
+            </div>
+            <div>
+              <label for="mode">mode</label>
+              <input id="mode" type="number" step="any" value="1" />
+            </div>
+            <div>
+              <label for="speechiness">speechiness</label>
+              <input id="speechiness" type="number" step="any" value="0.05" />
+            </div>
+            <div>
+              <label for="acousticness">acousticness</label>
+              <input id="acousticness" type="number" step="any" value="0.20" />
+            </div>
+            <div>
+              <label for="instrumentalness">instrumentalness</label>
+              <input id="instrumentalness" type="number" step="any" value="0.00" />
+            </div>
+            <div>
+              <label for="liveness">liveness</label>
+              <input id="liveness" type="number" step="any" value="0.12" />
+            </div>
+            <div>
+              <label for="valence">valence</label>
+              <input id="valence" type="number" step="any" value="0.55" />
+            </div>
+            <div>
+              <label for="tempo">tempo</label>
+              <input id="tempo" type="number" step="any" value="120" />
+            </div>
+            <div>
+              <label for="duration_ms">duration_ms</label>
+              <input id="duration_ms" type="number" step="any" value="200000" />
+            </div>
+            <div>
+              <label for="time_signature">time_signature</label>
+              <input id="time_signature" type="number" step="any" value="4" />
+            </div>
+            <div>
+              <label for="album_type">album_type</label>
+              <select id="album_type">
+                <option value="album" selected>album</option>
+                <option value="single">single</option>
+                <option value="compilation">compilation</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="predictBtn">Predict & Graph</button>
+            <button class="secondary" id="loadExampleBtn" type="button">Load Global Hit Example</button>
+          </div>
+
+          <div class="note" style="margin-top: 10px;">
+            Tip: keep the inputs in the same scale you used in your dataset.
+            The graphs will update automatically based on your backend's response.
+          </div>
+        </section>
+
+        <div class="dashboard-layout">
+          <aside class="card result">
+            <h2>Prediction</h2>
+            
+            <div class="result-metrics">
+              <div class="big">
+                <div class="badge" id="hitBadge">—</div>
+                <div class="note" style="margin-top:8px;">Classification</div>
+              </div>
+              <div class="big">
+                <div class="score" id="prob">—</div>
+                <div class="note">Hit Probability</div>
+              </div>
+            </div>
+
+            <!-- Gauge Chart: Explicit height overriding the default container class -->
+            <div class="chart-container" style="height: 180px;">
+              <canvas id="gaugeChart"></canvas>
+            </div>
+
+            <div class="kv">
+              <div class="row"><span>Backend URL</span><b id="backendUrl">http://localhost:8000/predict</b></div>
+              <div class="row"><span>Status</span><b id="status">Idle</b></div>
+            </div>
+
+            <div class="error" id="error" style="display:none; margin-top:6px;"></div>
+          </aside>
+
+          <!-- Radar Chart -->
+          <aside class="card">
+            <h2>Audio Profile (vs Benchmark Hits)</h2>
+            <div class="chart-container">
+              <canvas id="radarChart"></canvas>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const backendUrl = '/predict';
+      document.getElementById('backendUrl').textContent = backendUrl;
+
+      const fields = [
+        'avg_artist_popularity', 'total_artist_followers', 'copies',
+        'danceability', 'energy', 'key', 'loudness', 'mode',
+        'speechiness', 'acousticness', 'instrumentalness', 'liveness',
+        'valence', 'tempo', 'duration_ms', 'time_signature'
+      ];
+
+      let radarChartInstance = null;
+      let gaugeChartInstance = null;
+
+      window.addEventListener('DOMContentLoaded', () => {
+        initRadarChart([0.5, 0.5, 0.5, 0.5, 0.5]);
+        initGaugeChart(0);
+      });
+
+      function getPayload() {
+        const payload = {};
+        for (const f of fields) {
+          payload[f] = Number(document.getElementById(f).value);
+        }
+        payload.album_type = document.getElementById('album_type').value;
+        return payload;
+      }
+
+      function setStatus(text) {
+        document.getElementById('status').textContent = text;
+      }
+
+      function setError(msg) {
+        const el = document.getElementById('error');
+        if (!msg) {
+          el.style.display = 'none';
+          el.textContent = '';
+          return;
+        }
+        el.style.display = 'block';
+        el.textContent = msg;
+      }
+
+      function updateDashboardDOM(hitProb) {
+        const probEl = document.getElementById('prob');
+        const badge = document.getElementById('hitBadge');
+        const p = Math.max(0, Math.min(1, hitProb));
+        
+        probEl.textContent = (p * 100).toFixed(1) + '%';
+        if (p >= 0.5) {
+          badge.textContent = 'HIT';
+          badge.classList.remove('no');
+          badge.classList.add('hit');
+        } else {
+          badge.textContent = 'NOT HIT';
+          badge.classList.remove('hit');
+          badge.classList.add('no');
+        }
+      }
+
+      function initGaugeChart(probability) {
+        const ctx = document.getElementById('gaugeChart').getContext('2d');
+        if(gaugeChartInstance) gaugeChartInstance.destroy();
+
+        gaugeChartInstance = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: ['Hit Probability', 'Margin Gap'],
+            datasets: [{
+              data: [probability * 100, 100 - (probability * 100)],
+              backgroundColor: ['#00d3a7', 'rgba(255,255,255,0.05)'],
+              borderWidth: 0,
+              borderRadius: [10, 0]
+            }]
+          },
+          options: {
+            rotation: -90,
+            circumference: 180,
+            cutout: '75%',
+            plugins: { legend: { display: false }, tooltip: { enabled: false } },
+            responsive: true,
+            maintainAspectRatio: false
+          }
+        });
+      }
+
+      function initRadarChart(currentSongFeatures) {
+        const ctx = document.getElementById('radarChart').getContext('2d');
+        if(radarChartInstance) radarChartInstance.destroy();
+
+        const hitBenchmarkTemplate = [0.78, 0.74, 0.08, 0.12, 0.65];
+
+        radarChartInstance = new Chart(ctx, {
+          type: 'radar',
+          data: {
+            labels: ['Danceability', 'Energy', 'Speechiness', 'Acousticness', 'Valence'],
+            datasets: [
+              {
+                label: 'Your Input Track',
+                data: currentSongFeatures,
+                backgroundColor: 'rgba(124, 92, 255, 0.2)',
+                borderColor: '#7c5cff',
+                pointBackgroundColor: '#7c5cff',
+                borderWidth: 2
+              },
+              {
+                label: 'Average Hit Benchmark',
+                data: hitBenchmarkTemplate,
+                backgroundColor: 'rgba(0, 211, 167, 0.1)',
+                borderColor: '#00d3a7',
+                pointBackgroundColor: '#00d3a7',
+                borderWidth: 1,
+                borderDash: [4, 4]
+              }
+            ]
+          },
+          options: {
+            scales: {
+              r: {
+                grid: { color: 'rgba(255, 255, 255, 0.1)' },
+                angleLines: { color: 'rgba(255, 255, 255, 0.1)' },
+                pointLabels: { color: '#e7eefc', font: { size: 10 } },
+                ticks: { display: false },
+                suggestedMin: 0,
+                suggestedMax: 1.0
+              }
+            },
+            plugins: {
+              legend: { labels: { color: '#e7eefc', font: { size: 11 }, boxWidth: 12 } }
+            },
+            responsive: true,
+            maintainAspectRatio: false
+          }
+        });
+      }
+
+      document.getElementById('loadExampleBtn').addEventListener('click', () => {
+        const example = {
+          avg_artist_popularity: 95.0,
+          total_artist_followers: 100000000,
+          copies: 2500,
+          danceability: 0.85,
+          energy: 0.80,
+          key: 5,
+          loudness: -4.0,
+          mode: 1,
+          speechiness: 0.05,
+          acousticness: 0.10,
+          instrumentalness: 0.00,
+          liveness: 0.10,
+          valence: 0.75,
+          tempo: 120,
+          duration_ms: 195000,
+          time_signature: 4,
+          album_type: 'single'
+        };
+        for (const [k,v] of Object.entries(example)) {
+          const el = document.getElementById(k);
+          if (el) el.value = v;
+        }
+      });
+
+      document.getElementById('predictBtn').addEventListener('click', async () => {
+        setError('');
+        setStatus('Predicting...');
+        document.getElementById('predictBtn').disabled = true;
+
+        try {
+          const payload = getPayload();
+          const res = await fetch(backendUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            const txt = await res.text();
+            throw new Error('Backend error (' + res.status + '): ' + txt);
+          }
+
+          const data = await res.json();
+          const p = data.hit_probability ?? data.hitProb ?? data.probability ?? data.prob;
+          
+          if (typeof p !== 'number') {
+            throw new Error('Unexpected response: ' + JSON.stringify(data));
+          }
+          
+          updateDashboardDOM(p);
+          initGaugeChart(p);
+          initRadarChart([
+            payload.danceability,
+            payload.energy,
+            payload.speechiness,
+            payload.acousticness,
+            payload.valence
+          ]);
+
+          setStatus('Done');
+        } catch (e) {
+          setError(e?.message || String(e));
+          setStatus('Error');
+        } finally {
+          document.getElementById('predictBtn').disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
